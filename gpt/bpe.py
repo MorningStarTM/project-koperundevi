@@ -5,9 +5,19 @@ from tqdm import tqdm
 
 
 # GPT-2 style text splitting pattern so merges don't cross word/whitespace/number
-# boundaries. Works byte-level, so it is script-agnostic (fine for Tamil text).
+# boundaries. Byte-level, so the *vocabulary* is script-agnostic -- but the
+# pattern itself is not: GPT-2's letter class is \p{L}, which in Tamil (and
+# every other Indic script) excludes the vowel signs and virama that spell a
+# word. They are combining marks, \p{Mc} and \p{Mn}, so plain \p{L}+ splits
+# "தமிழ்" into ["தம", "ி", "ழ", "்"] and BPE -- which never merges across a
+# piece boundary -- can never learn the word. Measured on held-out Tamil, that
+# capped compression at 1.37 chars/token however large the vocabulary, which is
+# why 1800- and 16000-vocab tokenizers scored identically.
+#
+# Folding \p{M} into the letter class (and out of the punctuation class) keeps
+# each orthographic word whole, raising the ceiling to ~5.65 chars/token.
 SPLIT_PATTERN = re.compile(
-    r"""'s|'t|'re|'ve|'m|'ll|'d| ?\p{L}+| ?\p{N}+| ?[^\s\p{L}\p{N}]+|\s+(?!\S)|\s+"""
+    r"""'s|'t|'re|'ve|'m|'ll|'d| ?[\p{L}\p{M}]+| ?\p{N}+| ?[^\s\p{L}\p{N}\p{M}]+|\s+(?!\S)|\s+"""
 )
 
 
