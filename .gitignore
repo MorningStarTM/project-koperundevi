@@ -163,3 +163,6 @@ doc/
 /models
 /deploy
 infra/Pulumi.*.yaml
+# MoE training outputs
+/checkpoints/moe*/
+/data/tokens/
