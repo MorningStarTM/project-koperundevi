@@ -1,0 +1,31 @@
+# Kaggle "GPU P100" accelerator -- 1 x Tesla P100, 16 GB, no bf16, no DDP.
+# Same effective batch as the T4x2 config, reached with more accumulation.
+data_dir: /kaggle/working/tokens
+tokenizer: /kaggle/working/tokenizer.json
+
+batch_size: 6
+grad_accum_steps: 20
+block_size: 1024
+
+max_iters: 20000
+warmup_iters: 400
+lr: 3.0e-4
+min_lr: 3.0e-5
+weight_decay: 0.1
+grad_clip: 1.0
+
+dtype: float16
+optimizer: adamw8bit
+
+eval_interval: 500
+eval_iters: 40
+log_interval: 20
+
+out_dir: /kaggle/working/checkpoints/moe
+save_interval: 250
+resume: true
+
+max_hours: 11.0
+push_to_hub: true
+hf_repo_id: ErnestBeckham/koperundevi-moe-0p5b
+push_interval: 2000

@@ -1,0 +1,45 @@
+# Kaggle "GPU T4 x2" accelerator -- 2 x Tesla T4, 16 GB each, no bf16
+# (fp16 + GradScaler instead), session hard-stops at 12h.
+#
+#   effective batch = 6 (micro) x 10 (accum) x 2 (GPUs) = 120 seqs
+#                   = 122,880 tokens per optimiser step
+data_dir: /kaggle/working/tokens
+tokenizer: /kaggle/working/tokenizer.json
+
+batch_size: 6
+grad_accum_steps: 10
+block_size: 1024
+
+max_iters: 20000
+warmup_iters: 400
+lr: 3.0e-4
+min_lr: 3.0e-5
+lr_schedule: cosine
+weight_decay: 0.1
+beta1: 0.9
+beta2: 0.95
+grad_clip: 1.0
+
+dtype: float16            # T4 is Turing: no bf16
+compile: false            # torch.compile + DDP + MoE is fragile; off by default
+optimizer: adamw8bit      # needs bitsandbytes; halves optimiser memory
+
+eval_interval: 500
+eval_iters: 40
+log_interval: 20
+sample_interval: 0
+
+out_dir: /kaggle/working/checkpoints/moe
+save_interval: 250        # frequent: Kaggle can evict a session with no warning
+resume: true              # safe to leave on; no-ops when no checkpoint exists
+keep_last: 2
+
+max_hours: 11.0           # checkpoint and exit before the 12h kill
+
+metrics_port: 0           # no inbound ports on Kaggle
+seed: 1337
+
+push_to_hub: true
+hf_repo_id: ErnestBeckham/koperundevi-moe-0p5b
+hf_private: true
+push_interval: 2000

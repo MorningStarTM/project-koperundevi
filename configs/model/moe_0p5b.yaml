@@ -1,0 +1,36 @@
+# Koperundevi-MoE 0.5B -- ~0.50B total parameters, ~0.16B active per token.
+#
+# 8 experts, top-2: inference cost of a ~160M dense model, capacity of a 0.5B
+# one. This is the config to train first; it fits a single 16 GB T4 with
+# 8-bit AdamW and gradient checkpointing.
+
+vocab_size: 16000          # overwritten at runtime from data/tokens/meta.json
+block_size: 1024
+
+n_layer: 12
+n_embed: 768
+n_head: 12
+n_kv_head: 4               # grouped-query attention: 1/3 the KV cache
+norm_eps: 1.0e-5
+rope_theta: 10000.0
+tie_embeddings: true
+
+num_experts: 8
+top_k: 2
+n_shared_experts: 0
+d_ff: 2112                 # per expert (SwiGLU, 2.75 x d_model)
+moe_every_n: 1             # every layer is an MoE layer
+router_noisy: true
+router_aux_loss_coef: 0.01
+router_z_loss_coef: 0.001
+norm_topk_prob: true
+
+dropout: 0.0
+attn_dropout: 0.0
+grad_checkpoint: false
+
+# Defaults this architecture needs; anything in configs/train/*.yaml wins.
+train_defaults:
+  block_size: 1024
+  lr: 3.0e-4
+  min_lr: 3.0e-5

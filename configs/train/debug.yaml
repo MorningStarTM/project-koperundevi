@@ -1,0 +1,32 @@
+# CPU / smoke-test run: a few steps, tiny batches. Pair with moe_debug.yaml.
+data_dir: data/tokens
+tokenizer: checkpoints/tokenizer/tokenizer_16k.json
+
+batch_size: 2
+grad_accum_steps: 2
+block_size: 128
+
+max_iters: 20
+warmup_iters: 2
+lr: 1.0e-3
+min_lr: 1.0e-4
+weight_decay: 0.1
+grad_clip: 1.0
+
+dtype: float32
+compile: false
+optimizer: adamw
+
+eval_interval: 10
+eval_iters: 2
+log_interval: 1
+sample_interval: 10
+sample_prompt: "தமிழ்"
+
+out_dir: checkpoints/moe-debug
+save_interval: 10
+resume: false
+
+max_hours: 0
+metrics_port: 0
+push_to_hub: false

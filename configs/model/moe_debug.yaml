@@ -1,0 +1,14 @@
+# Tiny config for smoke tests -- runs on CPU in seconds. ~5M params.
+vocab_size: 16000
+block_size: 128
+n_layer: 2
+n_embed: 128
+n_head: 4
+n_kv_head: 2
+num_experts: 4
+top_k: 2
+n_shared_experts: 1
+d_ff: 256
+moe_every_n: 1
+dropout: 0.0
+grad_checkpoint: false

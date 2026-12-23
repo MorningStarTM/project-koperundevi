@@ -1,0 +1,36 @@
+# Local / cloud box with 2 modern GPUs (Ampere or newer -> bf16, no GradScaler).
+data_dir: data/tokens
+tokenizer: checkpoints/tokenizer/tokenizer_16k.json
+
+batch_size: 8
+grad_accum_steps: 8
+block_size: 1024
+
+max_iters: 60000
+warmup_iters: 1000
+lr: 3.0e-4
+min_lr: 3.0e-5
+lr_schedule: cosine
+weight_decay: 0.1
+grad_clip: 1.0
+
+dtype: auto               # bf16 where supported, fp16 otherwise
+compile: false
+optimizer: adamw
+
+eval_interval: 500
+eval_iters: 50
+log_interval: 10
+sample_interval: 2000
+sample_prompt: "தமிழ் மொழி"
+
+out_dir: checkpoints/moe
+save_interval: 500
+resume: true
+
+max_hours: 0
+metrics_port: 8000
+
+push_to_hub: false
+hf_repo_id: ErnestBeckham/koperundevi-moe
+push_interval: 5000

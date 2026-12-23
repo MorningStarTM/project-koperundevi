@@ -1,0 +1,36 @@
+# Koperundevi-MoE 1B -- ~1.04B total parameters, ~0.30B active per token.
+#
+# Wider (1024) and deeper (16) than the 0.5B, same 8-expert top-2 routing.
+# Will NOT fit a single T4 with plain AdamW; needs adamw8bit + gradient
+# checkpointing, or 2 GPUs. See kaggle/README.md for the exact recipe.
+
+vocab_size: 16000
+block_size: 1024
+
+n_layer: 16
+n_embed: 1024
+n_head: 16
+n_kv_head: 4               # grouped-query attention
+norm_eps: 1.0e-5
+rope_theta: 10000.0
+tie_embeddings: true
+
+num_experts: 8
+top_k: 2
+n_shared_experts: 0
+d_ff: 2432                 # per expert (SwiGLU, ~2.375 x d_model)
+moe_every_n: 1
+router_noisy: true
+router_aux_loss_coef: 0.01
+router_z_loss_coef: 0.001
+norm_topk_prob: true
+
+dropout: 0.0
+attn_dropout: 0.0
+grad_checkpoint: true      # 1B activations do not fit otherwise
+
+train_defaults:
+  block_size: 1024
+  lr: 2.0e-4               # lower LR: wider model, same batch
+  min_lr: 2.0e-5
+  optimizer: adamw8bit
