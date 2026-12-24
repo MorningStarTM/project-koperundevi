@@ -127,8 +127,21 @@ class Config:
     model: ModelArgs = field(default_factory=ModelArgs)
     train: TrainArgs = field(default_factory=TrainArgs)
 
-    def to_dict(self) -> Dict[str, Any]:
-        return {"model": asdict(self.model), "train": asdict(self.train)}
+    # Fields that must never reach disk or the Hub. config.json is uploaded
+    # alongside the weights, and HF's secret scanner rejects the whole commit
+    # if a live token is in it -- which is the good outcome; the bad one is a
+    # public repo with a working token in it.
+    SECRET_FIELDS = ("hf_token",)
+
+    def to_dict(self, redact: bool = True) -> Dict[str, Any]:
+        """Serializable config. Secrets are redacted by default; pass
+        redact=False only for in-process use that never gets written out."""
+        out = {"model": asdict(self.model), "train": asdict(self.train)}
+        if redact:
+            for field in self.SECRET_FIELDS:
+                if out["train"].get(field):
+                    out["train"][field] = "<redacted>"
+        return out
 
 
 def _load_yaml(path: str) -> Dict[str, Any]:
