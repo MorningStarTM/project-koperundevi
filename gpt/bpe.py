@@ -44,9 +44,11 @@ def merge(ids, pair, idx):
 class BPETokenizer:
     """Byte-level BPE tokenizer, trained from scratch (GPT-2 style)."""
 
-    def __init__(self):
+    def __init__(self, cache_max=2_000_000):
         self.merges = {}       # (int, int) -> int
         self.vocab = {i: bytes([i]) for i in range(256)}  # int -> bytes
+        self.cache_max = cache_max
+        self._piece_cache = {}  # pre-tokenized piece -> token ids
 
     def train(self, text, vocab_size, verbose=False):
         assert vocab_size >= 256
@@ -82,19 +84,38 @@ class BPETokenizer:
 
         self.merges = merges
         self.vocab = vocab
+        self._piece_cache.clear()   # cache is keyed to the old merge table
+
+    def _encode_piece(self, piece):
+        """BPE a single pre-tokenized piece. Memoized: natural text repeats the
+        same word forms constantly (~6x within 2 MB of Tamil, far more over a
+        whole corpus), and this loop is O(merges x len) per call, so the cache
+        is the difference between hours and minutes on a multi-GB encode.
+        Output is identical to the uncached path -- it is a pure function of
+        (piece, merges), and load() clears the cache."""
+        cached = self._piece_cache.get(piece)
+        if cached is not None:
+            return cached
+
+        chunk_ids = list(piece.encode("utf-8"))
+        while len(chunk_ids) >= 2:
+            stats = get_stats(chunk_ids)
+            pair = min(stats, key=lambda p: self.merges.get(p, float("inf")))
+            if pair not in self.merges:
+                break
+            chunk_ids = merge(chunk_ids, pair, self.merges[pair])
+
+        # Bounded so a long-running encode can't grow without limit. Once full
+        # we simply stop inserting: new pieces still encode correctly, just
+        # without the shortcut.
+        if len(self._piece_cache) < self.cache_max:
+            self._piece_cache[piece] = chunk_ids
+        return chunk_ids
 
     def encode(self, text):
-        text_chunks = SPLIT_PATTERN.findall(text)
         ids = []
-        for chunk in text_chunks:
-            chunk_ids = list(chunk.encode("utf-8"))
-            while len(chunk_ids) >= 2:
-                stats = get_stats(chunk_ids)
-                pair = min(stats, key=lambda p: self.merges.get(p, float("inf")))
-                if pair not in self.merges:
-                    break
-                chunk_ids = merge(chunk_ids, pair, self.merges[pair])
-            ids.extend(chunk_ids)
+        for piece in SPLIT_PATTERN.findall(text):
+            ids.extend(self._encode_piece(piece))
         return ids
 
     def decode(self, ids):
@@ -126,3 +147,4 @@ class BPETokenizer:
 
         self.merges = merges
         self.vocab = vocab
+        self._piece_cache.clear()   # cache is keyed to the old merge table

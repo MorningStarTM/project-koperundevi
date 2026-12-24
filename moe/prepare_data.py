@@ -11,6 +11,7 @@ resident whole, and appends to the .bin as it goes.
 
 import argparse
 import json
+import multiprocessing as mp
 import os
 import sys
 import time
@@ -42,6 +43,43 @@ def iter_chunks(paths, chunk_chars):
                 yield out
 
 
+_WORKER_TOK = None
+
+
+def _worker_init(tokenizer_path):
+    """Each process loads the tokenizer once and keeps its own piece cache."""
+    global _WORKER_TOK
+    sys.path.insert(0, os.path.join(
+        os.path.dirname(os.path.abspath(__file__)), "..", "gpt"))
+    from bpe import BPETokenizer
+    _WORKER_TOK = BPETokenizer()
+    _WORKER_TOK.load(tokenizer_path)
+
+
+def _worker_encode(chunk):
+    return _WORKER_TOK.encode(chunk), len(chunk.encode("utf-8"))
+
+
+def encoded_chunks(paths, chunk_chars, tokenizer_path, workers, tok):
+    """Yield (ids, utf8_bytes) per chunk, in corpus order.
+
+    workers <= 1 encodes in this process. Otherwise a pool encodes chunks in
+    parallel; imap preserves order, so the token stream is identical either
+    way. Each worker holds one chunk in and one out, so peak memory is
+    bounded by ~2 * workers * chunk_chars.
+    """
+    chunks = iter_chunks(paths, chunk_chars)
+    if workers <= 1:
+        for chunk in chunks:
+            yield tok.encode(chunk), len(chunk.encode("utf-8"))
+        return
+
+    with mp.Pool(workers, initializer=_worker_init,
+                 initargs=(tokenizer_path,)) as pool:
+        for ids, nbytes in pool.imap(_worker_encode, chunks, chunksize=1):
+            yield ids, nbytes
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--input", nargs="+", required=True, help="raw .txt file(s)")
@@ -49,13 +87,19 @@ def main():
     ap.add_argument("--out-dir", default="data/tokens")
     ap.add_argument("--val-fraction", type=float, default=0.005)
     ap.add_argument("--chunk-chars", type=int, default=2_000_000)
+    ap.add_argument("--workers", type=int, default=0,
+                    help="encoder processes; 0 = one per CPU core, 1 = no pool")
     args = ap.parse_args()
+
+    if args.workers <= 0:
+        args.workers = os.cpu_count() or 1
 
     tok = BPETokenizer()
     tok.load(args.tokenizer)
     vocab_size = tok.vocab_size
     dtype = np.uint16 if vocab_size <= 65536 else np.uint32
     print(f"tokenizer vocab {vocab_size} -> storing as {np.dtype(dtype).name}")
+    print(f"encoding with {args.workers} worker(s)")
 
     os.makedirs(args.out_dir, exist_ok=True)
     train_path = os.path.join(args.out_dir, "train.bin")
@@ -67,8 +111,11 @@ def main():
     start = time.time()
 
     with open(train_path, "wb") as ftrain, open(val_path, "wb") as fval:
-        for chunk in iter_chunks(args.input, args.chunk_chars):
-            ids = np.asarray(tok.encode(chunk), dtype=dtype)
+        for raw_ids, nbytes in encoded_chunks(
+                args.input, args.chunk_chars, args.tokenizer,
+                args.workers, tok):
+            done_chars += nbytes
+            ids = np.asarray(raw_ids, dtype=dtype)
             if len(ids) == 0:
                 continue
             # Contiguous tail of each chunk goes to val, so the split is a set
@@ -83,10 +130,12 @@ def main():
                 ids.tofile(ftrain)
                 n_train += len(ids)
 
-            done_chars += len(chunk.encode("utf-8"))
             pct = min(done_chars / max(total_chars, 1), 1.0)
+            elapsed = time.time() - start
+            eta = elapsed / pct - elapsed if pct > 0.001 else 0.0
             print(f"  {pct:6.1%} | train {n_train:,} val {n_val:,} tokens | "
-                  f"{time.time() - start:.0f}s", end="\r")
+                  f"{elapsed / 60:.0f}m elapsed, {eta / 60:.0f}m left   ",
+                  end="\r", flush=True)
 
     print()
     with open(os.path.join(args.out_dir, "meta.json"), "w", encoding="utf-8") as f:
