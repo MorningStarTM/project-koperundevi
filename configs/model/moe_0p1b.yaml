@@ -1,0 +1,43 @@
+# Koperundevi-MoE 0.1B -- the config sized to THIS corpus.
+#
+# data_tamil.txt with tokenizer_16k.json is ~165M tokens. At ~4 passes that is
+# ~660M training tokens, and the Chinchilla 20:1 rule puts the right model at
+# ~33M *active* parameters. This config lands at ~40M active (115M total),
+# which is the balanced choice -- unlike moe_0p5b.yaml (148M active), which is
+# ~4x oversized for the data and will start memorising before it finishes a
+# single pass.
+#
+# Still a real 8-expert top-2 MoE: same architecture as the big configs, just
+# proportioned to the text that exists.
+
+vocab_size: 16000
+block_size: 1024
+
+n_layer: 8
+n_embed: 512
+n_head: 8
+n_kv_head: 4               # grouped-query attention
+norm_eps: 1.0e-5
+rope_theta: 10000.0
+tie_embeddings: true
+
+num_experts: 8
+top_k: 2
+n_shared_experts: 0
+d_ff: 1024                 # per expert (SwiGLU, 2 x d_model)
+moe_every_n: 1
+router_noisy: true
+router_aux_loss_coef: 0.01
+router_z_loss_coef: 0.001
+norm_topk_prob: true
+
+# Non-zero on purpose: with only ~165M tokens the model sees the corpus
+# several times, so it needs regularisation the big-corpus configs do not.
+dropout: 0.1
+attn_dropout: 0.0
+grad_checkpoint: false     # 115M params fits a T4 comfortably
+
+train_defaults:
+  block_size: 1024
+  lr: 6.0e-4               # small models take a higher LR than the 0.5B
+  min_lr: 6.0e-5

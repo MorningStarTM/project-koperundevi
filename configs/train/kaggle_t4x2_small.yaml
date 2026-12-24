@@ -1,0 +1,52 @@
+# 2x T4 (Kaggle) for the 0.1B config -- the data-sized model.
+#
+#   effective batch = 12 (micro) x 5 (accum) x 2 (GPUs) = 120 seqs
+#                   = 122,880 tokens per optimiser step
+#   corpus ~165M tokens  ->  1 epoch = 165M / 122,880 ~= 1,343 steps
+#   max_iters 5400       ->  ~4 passes over the corpus
+#
+# Plain AdamW, not adamw8bit: at 115M params the optimiser state is 1.7 GiB,
+# so there is no memory pressure and no bitsandbytes dependency to install.
+data_dir: /kaggle/working/tokens
+tokenizer: /kaggle/working/tokenizer_16k.json
+
+batch_size: 12
+grad_accum_steps: 5
+block_size: 1024
+
+max_iters: 5400
+warmup_iters: 200
+lr: 6.0e-4
+min_lr: 6.0e-5
+lr_schedule: cosine
+weight_decay: 0.1
+beta1: 0.9
+beta2: 0.95
+grad_clip: 1.0
+
+dtype: float16            # T4 is Turing: no bf16
+compile: false
+optimizer: adamw
+
+# Frequent evals on purpose: with this little data the val-loss turn is the
+# signal to stop, and you want to catch it within an epoch, not after four.
+eval_interval: 200
+eval_iters: 40
+log_interval: 20
+sample_interval: 1000
+sample_prompt: "தமிழ்"
+
+out_dir: /kaggle/working/runs/moe_0p1b
+save_interval: 200
+resume: true
+keep_last: 2
+
+max_hours: 11.0
+metrics_port: 0
+seed: 1337
+
+push_to_hub: true
+hf_repo_id: ErnestBeckham/koperundevi-moe-0p1b
+hf_private: true
+push_interval: 1000
+push_state: true
