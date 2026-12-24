@@ -74,7 +74,11 @@ def parse_args():
     # ---- data ---------------------------------------------------------------
     ap.add_argument("--data", nargs="+", required=True,
                     help="raw .txt file(s), or a directory holding train.bin/val.bin/meta.json")
-    ap.add_argument("--tokenizer", required=True, help="tokenizer JSON from gpt/train_tokenizer.py")
+    ap.add_argument("--tokenizer", default="",
+                    help="tokenizer JSON from gpt/train_tokenizer.py. Required "
+                         "only when --data is raw text that still needs "
+                         "encoding; with a prepared token dir it is optional "
+                         "and used solely to decode periodic samples.")
     ap.add_argument("--val-fraction", type=float, default=0.005)
     ap.add_argument("--retokenize", action="store_true", help="rebuild token .bin files even if present")
 
@@ -175,6 +179,12 @@ def resolve_tokens(args):
     if os.path.exists(meta) and not args.retokenize:
         log(f"data: reusing tokens at {token_dir}")
         return token_dir
+
+    if not args.tokenizer:
+        raise SystemExit(
+            "--data is raw text, so --tokenizer is required to encode it. "
+            "(It is optional only when --data is a directory of prepared "
+            "tokens containing meta.json.)")
 
     if is_main():
         from moe.prepare_data import main as prepare_main
