@@ -3,7 +3,9 @@
 #   effective batch = 12 (micro) x 5 (accum) x 2 (GPUs) = 120 seqs
 #                   = 122,880 tokens per optimiser step
 #   corpus ~165M tokens  ->  1 epoch = 165M / 122,880 ~= 1,343 steps
-#   max_iters 5400       ->  ~4 passes over the corpus
+#   max_iters 14000      ->  ~10 passes over the corpus (~9.3h on 2x T4)
+#   5400 (~4 passes) ended with val 2.6415 while val was still falling and
+#   the cosine had already bottomed out, having used only 3.7h of max_hours.
 #
 # Plain AdamW, not adamw8bit: at 115M params the optimiser state is 1.7 GiB,
 # so there is no memory pressure and no bitsandbytes dependency to install.
@@ -14,7 +16,7 @@ batch_size: 12
 grad_accum_steps: 5
 block_size: 1024
 
-max_iters: 5400
+max_iters: 14000
 warmup_iters: 200
 lr: 6.0e-4
 min_lr: 6.0e-5

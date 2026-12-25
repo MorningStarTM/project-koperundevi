@@ -114,10 +114,17 @@ class Trainer:
         if self.tcfg.compile:
             model = torch.compile(model)
         if self.ddp:
-            # The router sends different tokens to different experts each step,
-            # so on some steps an expert gets nothing and its params receive no
-            # grad. DDP would raise unless told to expect that.
-            self.model = DDP(model, device_ids=[self.local_rank], find_unused_parameters=True)
+            # In principle the router can send an expert nothing on a given step,
+            # leaving its params without a grad, which DDP rejects unless told to
+            # expect it. In practice a step carries enough tokens that every
+            # expert is hit: measured over a 5400-step run at 122,880 tokens/step
+            # with 8 experts, DDP reported "did not find any unused parameters"
+            # on every rank, and the flag's extra autograd-graph traversal cost
+            # 5-10% of step time for nothing.
+            # Set this back to True if you cut tokens/step or raise num_experts
+            # far enough that an expert can be starved; the symptom is a DDP
+            # RuntimeError naming parameters that got no gradient.
+            self.model = DDP(model, device_ids=[self.local_rank], find_unused_parameters=False)
         else:
             self.model = model
 
@@ -277,8 +284,13 @@ class Trainer:
                     load = self.expert_load()
                     load_str = ""
                     if load is not None:
+                        # Each token activates top_k of num_experts, so a
+                        # balanced router gives every expert top_k/num_experts --
+                        # not 1/num_experts, which understated the target by a
+                        # factor of top_k and made healthy routing look broken.
+                        ideal = self.cfg.model.top_k / len(load)
                         load_str = (f" | expert load min {load.min():.3f} "
-                                    f"max {load.max():.3f} (ideal {1 / len(load):.3f})")
+                                    f"max {load.max():.3f} (ideal {ideal:.3f})")
                     print(f"[eval] iter {it}: train {losses['train']:.4f} "
                           f"val {losses['val']:.4f} | lr {lr:.2e} | "
                           f"{(time.time() - start) / 60:.1f}min{load_str}")
