@@ -102,8 +102,7 @@ class Trainer:
             os.makedirs(self.out_dir, exist_ok=True)
 
         # ---- data --------------------------------------------------------------
-        self.train_ds = TokenDataset(self.tcfg.data_dir, "train", self.tcfg.block_size)
-        self.val_ds = TokenDataset(self.tcfg.data_dir, "val", self.tcfg.block_size)
+        self.train_ds, self.val_ds = self._build_datasets()
 
         # ---- model ----------------------------------------------------------------
         if self.tcfg.resume and os.path.exists(self.model_path):
@@ -151,6 +150,18 @@ class Trainer:
             self._write_config()
 
     # ---- setup helpers ---------------------------------------------------------
+    def _build_datasets(self):
+        """(train, val). A subclass overrides this to train on something other
+        than a flat token stream -- SFTTrainer swaps in masked instruction
+        examples here and inherits the rest of the loop unchanged.
+
+        Whatever is returned must expose get_batch(batch_size, device,
+        generator) -> (x, y) with y holding -100 wherever the position must
+        not contribute to the loss.
+        """
+        return (TokenDataset(self.tcfg.data_dir, "train", self.tcfg.block_size),
+                TokenDataset(self.tcfg.data_dir, "val", self.tcfg.block_size))
+
     def _build_optimizer(self):
         groups = self.raw_model.param_groups(self.tcfg.weight_decay)
         betas = (self.tcfg.beta1, self.tcfg.beta2)

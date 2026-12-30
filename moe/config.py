@@ -104,6 +104,21 @@ class TrainArgs:
     resume: bool = False
     keep_last: int = 2                   # rolling step checkpoints to retain
 
+    # ---- supervised fine-tuning (scripts/sft_moe.py) ----------------------
+    # Ignored by pretraining; see moe/sft_data.py for the data contract.
+    sft_data: str = ""                   # JSONL path(s), comma-separated
+    sft_val_data: str = ""               # held-out JSONL; "" -> split sft_data
+    sft_val_fraction: float = 0.02
+    sft_prompt_key: str = "prompt"       # JSON key holding the instruction
+    sft_response_key: str = "response"   # JSON key holding the target text
+    sft_context_key: str = ""            # optional extra input appended to prompt
+    sft_prompt_template: str = "### வினா:\n{prompt}\n\n### பதில்:\n"
+    sft_response_template: str = "{response}"
+    sft_mask_prompt: bool = True         # -100 on prompt tokens (train on answer only)
+    sft_append_eos: bool = True          # teach the model to stop (token id 0)
+    sft_max_examples: int = 0            # 0 = all; >0 caps for a smoke test
+    sft_init_from: str = ""              # base checkpoint dir or HF repo id
+
     # ---- wall-clock budget (Kaggle sessions get killed at ~9-12h) ---------
     max_hours: float = 0.0               # 0 = unlimited; >0 = stop & checkpoint
 

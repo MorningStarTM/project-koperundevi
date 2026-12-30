@@ -139,6 +139,56 @@ python -m moe.generate --checkpoint checkpoints/moe \
     --prompt "தமிழ் இலக்கியம்" --max-new-tokens 200
 ```
 
+## Instruction tuning (SFT)
+
+Pretraining teaches the model Tamil. SFT teaches it to answer. Separate
+modules, shared loop:
+
+| file | role |
+|---|---|
+| `moe/sft_data.py` | JSONL -> tokenized, prompt-masked examples |
+| `moe/sft_trainer.py` | `Trainer` subclass; swaps the dataset, keeps the loop |
+| `scripts/sft_moe.py` | entrypoint; loads a base checkpoint first |
+| `configs/train/sft_t4x2.yaml` | fine-tuning schedule (low LR, few epochs) |
+
+Data is JSONL, one object per line:
+
+```json
+{"prompt": "தமிழ் என்றால் என்ன?", "response": "தமிழ் ஒரு செம்மொழி."}
+```
+
+Other key names work without conversion: `--prompt-key instruction
+--response-key output --context-key input`.
+
+```bash
+torchrun --nproc_per_node=2 scripts/sft_moe.py \
+    --sft-data data/sft/tamil_instruct.jsonl \
+    --tokenizer checkpoints/tokenizer/tokenizer_16k.json \
+    --init-from ErnestBeckham/koperundevi-moe-0p1b \
+    --out checkpoints/moe-sft --epochs 3
+```
+
+Three decisions worth knowing about, because they are the ones that go wrong
+quietly:
+
+**Prompt masking.** Prompt positions get label `-100`, which `forward()`
+already hands to `cross_entropy` as `ignore_index`, so the model is scored
+only on what it should write. `--no-mask-prompt` turns this off. The log line
+`training on responses only (N% of tokens supervised)` is how you confirm it
+is on.
+
+**EOS is token id 0.** Byte-level BPE has no special tokens, and id 0 is byte
+`0x00`, which cannot occur in UTF-8 text. That makes it a free stop token
+needing no vocab change. Without one the model never learns to stop.
+
+**The LR is ~30x lower than pretraining** (2e-5 vs 6e-4). A pretraining LR on
+converged weights wrecks them in a few hundred steps. If val loss jumps above
+where it started, that is the cause.
+
+Use `--epochs 3` rather than `--max-iters`: it derives the step count from
+your example count, and past ~4 epochs an instruction set gets memorised
+rather than learned. Watch for val loss rising while train loss keeps falling.
+
 ## Known limits
 
 * Experts run in a Python loop over `num_experts`. Correct and simple, but at

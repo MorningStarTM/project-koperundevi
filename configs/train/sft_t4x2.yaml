@@ -1,0 +1,80 @@
+# Instruction tuning the 0.1B model on 2x T4 (Kaggle).
+#
+# The numbers here are deliberately NOT the pretraining numbers. Fine-tuning
+# starts from weights that already work, so the job is to adjust them, not to
+# find them:
+#
+#   lr 2e-5, not 6e-4. Thirty times lower. A pretraining LR on a converged
+#   model destroys what it learned in the first few hundred steps -- the
+#   symptom is val loss jumping above its starting value and generations
+#   turning to noise before they recover.
+#
+#   max_iters set for ~3 epochs, not 10. An instruction set is small; past
+#   3-4 passes the model recites it. Compute the number for your own data:
+#       examples_per_step = batch_size x grad_accum_steps x n_gpu = 64
+#       steps_per_epoch   = n_examples / 64
+#   or just pass --epochs 3 and let the launcher do it.
+#
+#   warmup 50, not 200. There is far less to warm up when the weights are
+#   already in a good basin.
+#
+#   dropout stays whatever the model YAML says. The 0.1B config uses 0.1,
+#   which is appropriate here -- SFT on a small set is where overfitting
+#   actually bites.
+#
+# batch_size 4 with block_size 1024 because SFT rows are padded to the batch
+# maximum, and one long example in the batch sets the cost for all of them.
+
+tokenizer: /kaggle/working/tokenizer_16k.json
+
+# Pretraining fields; unused by the SFT path but required by TrainArgs.
+data_dir: ""
+
+sft_data: ""                 # set by --sft-data
+sft_val_fraction: 0.02
+sft_prompt_key: prompt
+sft_response_key: response
+sft_mask_prompt: true        # score the answer, not the question
+sft_append_eos: true         # teach it to stop
+
+batch_size: 4
+grad_accum_steps: 8          # 4 x 8 x 2 GPUs = 64 examples per step
+block_size: 1024
+
+max_iters: 1500              # override with --epochs or --max-iters
+warmup_iters: 50
+lr: 2.0e-5
+min_lr: 2.0e-6
+lr_schedule: cosine
+weight_decay: 0.0            # the base model is already regularised; decaying
+                             # toward zero here just pulls against the pretrain
+grad_clip: 1.0
+beta1: 0.9
+beta2: 0.95
+
+dtype: float16               # T4 is Turing: no bf16
+compile: false
+optimizer: adamw
+
+# Evaluate often. The whole game in SFT is catching the epoch where val loss
+# turns up, and with ~500 steps per epoch a 200-step interval would show you
+# roughly two points per epoch.
+eval_interval: 50
+eval_iters: 20
+log_interval: 10
+sample_interval: 200
+sample_prompt: "தமிழ் இலக்கியம் பற்றி சுருக்கமாக கூறு."
+
+out_dir: /kaggle/working/runs/sft
+save_interval: 50
+resume: true
+keep_last: 2
+
+max_hours: 11.0
+metrics_port: 0
+seed: 1337
+
+push_to_hub: false           # enabled by --hf-repo
+hf_private: true
+push_interval: 500
+push_state: true
