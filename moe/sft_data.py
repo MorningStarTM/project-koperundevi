@@ -365,8 +365,17 @@ def load_sft_data(tcfg, tokenizer_path, cache_dir=None, verbose=True):
 
     if tcfg.sft_val_data:
         val_paths = [p.strip() for p in str(tcfg.sft_val_data).split(",") if p.strip()]
-        val_examples, _ = build_examples(val_paths, _load_tokenizer(tokenizer_path),
-                                         tcfg, verbose=verbose)
+        val_cache = None
+        if cache_dir:
+            val_cache = os.path.join(
+                cache_dir, f"sft_val_{_cache_key(val_paths, tcfg, tokenizer_path)}.npz")
+        if val_cache and os.path.exists(val_cache):
+            val_examples = _load_cache(val_cache)
+        else:
+            val_examples, _ = build_examples(val_paths, _load_tokenizer(tokenizer_path),
+                                             tcfg, verbose=verbose)
+            if val_cache and val_examples:
+                _save_cache(val_cache, val_examples)
         train_examples = shuffled
     else:
         n_val = max(1, int(len(shuffled) * tcfg.sft_val_fraction))

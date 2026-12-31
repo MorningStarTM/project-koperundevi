@@ -109,9 +109,14 @@ def parse_args():
                     help=f"optimisation YAML (default {DEFAULT_TRAIN_CONFIG})")
     ap.add_argument("--out", required=True)
     ap.add_argument("--run-name", default=None)
-    ap.add_argument("--epochs", type=float, default=None,
-                    help="set max_iters from the data size instead of fixing it")
-    ap.add_argument("--max-iters", type=int, default=None)
+    # Mutually exclusive on purpose: --epochs computes max_iters from the
+    # example count, so accepting both means one silently wins and a run
+    # meant to be 10 steps long quietly becomes 4,000.
+    budget = ap.add_mutually_exclusive_group()
+    budget.add_argument("--epochs", type=float, default=None,
+                        help="set max_iters from the data size (recommended)")
+    budget.add_argument("--max-iters", type=int, default=None,
+                        help="fix the step count directly")
     ap.add_argument("--max-hours", type=float, default=None)
     ap.add_argument("--batch-size", type=int, default=None)
     ap.add_argument("--grad-accum", type=int, default=None, dest="grad_accum_steps")
