@@ -136,6 +136,13 @@ class Trainer:
         self._hf_api = None
         if self.tcfg.push_to_hub and self.is_main:
             from huggingface_hub import HfApi
+            from huggingface_hub.utils import disable_progress_bars
+            # Upload progress bars redraw with carriage returns thousands of
+            # times per push. On Kaggle that floods the captured log and the
+            # interleaved `iter`/`[eval]` prints get dropped -- a 3,795-iter
+            # run looked like it died at iter 1,200. The bars carry nothing we
+            # need; the training log does.
+            disable_progress_bars()
             self._hf_api = HfApi(token=self.tcfg.hf_token)
             self._hf_api.create_repo(repo_id=self.tcfg.hf_repo_id,
                                      private=self.tcfg.hf_private, exist_ok=True)
@@ -228,7 +235,13 @@ class Trainer:
             self.push_to_hub(iter_num, val_loss)
 
     def push_to_hub(self, iter_num, val_loss):
-        names = ["model.safetensors", "config.json"]
+        # model_best.safetensors belongs here as much as model.safetensors.
+        # Leaving it out published the FINAL step of every run, which after a
+        # few epochs is the most overfit point in it -- a 15-epoch SFT run
+        # peaked at val 2.52 around iter 1,700 and shipped iter 3,794 instead.
+        # The best checkpoint then existed only on the training box and died
+        # with the session.
+        names = ["model.safetensors", "model_best.safetensors", "config.json"]
         if self.tcfg.push_state:
             names.append("train_state.pt")
         for name in names:
